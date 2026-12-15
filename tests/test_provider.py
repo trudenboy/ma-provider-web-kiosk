@@ -19,7 +19,6 @@ from music_assistant_models.player_queue import PlayerQueue
 from music_assistant_models.queue_item import QueueItem
 
 import music_assistant.providers.web_kiosk.provider as provider_module
-from music_assistant.controllers.player_queues import PlayerQueuesController
 from music_assistant.providers.web_kiosk.constants import CONF_ENABLE_PARTY_QR
 from music_assistant.providers.web_kiosk.http_server import WebKioskHTTPServer
 from music_assistant.providers.web_kiosk.ownership import VerifiedSendspinClaim
@@ -747,8 +746,8 @@ async def test_failed_html5_stream_stops_current_playback(
     await player.play_media(PlayerMedia(uri="broken", duration=180, source_id="wk_test"))
     mass_mock.players.get_protocol.return_value = player
 
-    def state() -> PlaybackState:
-        return cast("PlaybackState", player.playback_state)
+    def state() -> object:
+        return player.playback_state
 
     await provider._stop_failed_playback("wk_test", "stale-generation")
     assert state() == PlaybackState.PLAYING
@@ -995,36 +994,6 @@ async def test_end_reports_do_not_wait_for_the_playback_lock(
     finally:
         release.set()
         await holder
-
-
-async def _kiosk_queue(
-    mass_mock: Mock, player: WebKioskPlayer, *item_ids: str
-) -> PlayerQueuesController:
-    """Give the kiosk a real Music Assistant queue that is playing its first item."""
-    mass_mock.config.get_raw_core_config_value.return_value = "GLOBAL"
-    # The stream layer behind the queue's item loader: no seek, no stream length.
-    mass_mock.streams.audio.get_stream_details = AsyncMock(
-        return_value=Mock(seek_position=0, duration=None)
-    )
-    queues = PlayerQueuesController(mass_mock)
-    mass_mock.player_queues = queues
-    await queues.on_player_register(player)
-    queues.update_items(
-        player.player_id,
-        [
-            QueueItem(queue_id=player.player_id, queue_item_id=item_id, name=item_id, duration=30)
-            for item_id in item_ids
-        ],
-    )
-    queue = queues.get(player.player_id)
-    assert queue is not None
-    queue.current_index = 0
-    mass_mock.players.get_protocol.return_value = player
-    await player.play_media(
-        PlayerMedia(uri=item_ids[0], duration=30, source_id="wk_test", queue_item_id=item_ids[0])
-    )
-    player.note_seek(29)
-    return queues
 
 
 async def test_owned_work_finishes_when_its_caller_is_cancelled(
