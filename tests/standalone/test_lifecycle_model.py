@@ -23,6 +23,7 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 from aiohttp import WSMsgType
 from aiohttp.test_utils import TestClient, TestServer
+from music_assistant_models.enums import PlaybackState
 from music_assistant_models.player import PlayerMedia
 
 from music_assistant.providers.web_kiosk.http_server import WebKioskHTTPServer
@@ -53,23 +54,53 @@ class PlayerRegistry:
     def __init__(self, mass: Mock) -> None:
         """Wire the mocked player controller to an in-memory registry."""
         self.players: dict[str, WebKioskPlayer] = {}
+        self.ma_players: dict[str, Mock] = {}
+        mass.players.get_protocol.side_effect = self.get_protocol
         mass.players.get_player.side_effect = self.get_player
         mass.players.register = AsyncMock(side_effect=self.register)
         mass.players.unregister = AsyncMock(side_effect=self.unregister)
-        mass.players.iter_players = Mock(side_effect=lambda **_: list(self.players.values()))
-        mass.players.all_players = Mock(side_effect=lambda: list(self.players.values()))
+        mass.players.remove_protocol = AsyncMock(side_effect=self.unregister)
+        mass.players.iter_protocols = Mock(
+            side_effect=lambda *_args, **_kwargs: list(self.players.values())
+        )
+        mass.players.iter_players = Mock(side_effect=lambda **_: list(self.ma_players.values()))
+        mass.players.all_players = Mock(side_effect=lambda: list(self.ma_players.values()))
 
-    def get_player(self, player_id: str, **_kwargs: object) -> WebKioskPlayer | None:
-        """Return a registered kiosk player."""
+    def get_protocol(self, player_id: str, **_kwargs: object) -> WebKioskPlayer | None:
+        """Return a registered kiosk protocol."""
         return self.players.get(player_id)
 
+    def get_player(self, player_id: str, **_kwargs: object) -> Mock | None:
+        """Return the owning mock MA Player for a registered kiosk protocol."""
+        return self.ma_players.get(player_id)
+
     async def register(self, player: WebKioskPlayer) -> None:
-        """Keep a registered player."""
-        self.players[player.player_id] = player
+        """Keep a registered protocol and its owning mock MA Player."""
+        self.players[player.protocol_id] = player
+        ma_cfg = Mock()
+        ma_cfg.name = None
+        ma_player = Mock(
+            player_id=player.protocol_id,
+            active_output_protocol="native",
+            attached_protocols={player.protocol_id: player},
+            config=ma_cfg,
+            state=Mock(
+                active_group=None,
+                synced_to=None,
+                group_members=[],
+                current_media=None,
+                playback_state=PlaybackState.IDLE,
+            ),
+        )
+        ma_player.name = player.name
+        player._player = ma_player
+        self.ma_players[player.protocol_id] = ma_player
 
     async def unregister(self, player_id: str, **_kwargs: object) -> None:
         """Drop a player from the registry."""
-        self.players.pop(player_id, None)
+        if (proto := self.players.pop(player_id, None)) is not None:
+            proto._player = None
+        self.ma_players.pop(player_id, None)
 
 
 async def _drain(ws: Any) -> list[dict[str, Any]]:
@@ -196,7 +227,8 @@ class Lifecycle:
 
     async def _rename(self, device: str) -> None:
         player = self.players[device]
-        player.config.name = f"Kiosk {self.rng.randrange(3)}"
+        if player.player is not None:
+            player.player.config.name = f"Kiosk {self.rng.randrange(3)}"
         await player.on_config_updated()
         await _drain(self.sockets[device])
 
