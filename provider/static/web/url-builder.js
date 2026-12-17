@@ -6,7 +6,7 @@
         var profileEl = document.getElementById('profile');
         var display = !!(displayEl && displayEl.checked);
         var profile = profileEl ? profileEl.value : '';
-        var target = new URL(display ? '/view' : '/kiosk', output.dataset.base);
+        var target = new URL(display ? '/view' : '/kiosk', window.location.href);
         if (profile) target.searchParams.set('profile', profile);
         if (display) {
             target.searchParams.set('display', '1');

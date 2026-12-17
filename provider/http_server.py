@@ -620,7 +620,6 @@ class WebKioskHTTPServer:
                     "web.Response",
                     web.FileResponse(STATIC_DIR / "web" / "builder-login.html", status=401),
                 )
-        prefix = self._get_prefix(request)
         players = (
             "".join(
                 f"<li>{html_escape(p.display_name)} — "
@@ -686,7 +685,7 @@ small {{ color: #9a9aa6; display: block; margin-top: 4px; }}
 <input type="text" id="sendspin_url" placeholder="Sendspin URL override (optional; HTTPS page needs HTTPS/WSS)">
 </div>
 <div class="row">
-<input readonly id="url" data-base="{html_escape(prefix)}">
+<input readonly id="url">
 <button class="btn" id="copy">Copy</button>
 <button class="btn" id="open" style="background:#2f6f3f;border-color:#2f6f3f">Open</button>
 </div>
@@ -1704,19 +1703,6 @@ small {{ color: #9a9aa6; display: block; margin-top: 4px; }}
         if isinstance(protocol, WebKioskPlayer) and protocol.provider is self.provider:
             return protocol
         return None
-
-    def _get_prefix(self, request: web.Request) -> str:
-        """
-        Build URL prefix for content, using our known port.
-
-        Uses aiohttp's parsed URL host (IPv6-safe, no port) and substitutes
-        self.port. Note: host is still derived from the Host header; a crafted
-        header can influence the returned host, but the server binds to 0.0.0.0
-        so there is no single canonical IP to validate against.
-        """
-        host: str = request.url.host or request.host.split(":")[0]
-        host_addr = f"[{host}]" if ":" in host else host
-        return f"http://{host_addr}:{self.port}"
 
     def _get_player_id_and_device_param(self, request: web.Request) -> tuple[str, str]:
         """

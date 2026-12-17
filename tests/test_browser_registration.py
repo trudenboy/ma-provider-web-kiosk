@@ -103,6 +103,7 @@ def _configure_registry(
     mass_mock.player_queues.on_player_register = AsyncMock()
     registry = PlayerController(mass_mock)
     mass_mock.players = registry
+    mass_mock.player_queues.queue_id_for.side_effect = lambda player_id: player_id
     tasks: list[asyncio.Task[Any]] = []
 
     def create_task(

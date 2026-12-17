@@ -50,7 +50,9 @@ framed.
 
 Open `http://<ma-host>:8098/` to choose the player mode, optional additions,
 and connection details, then copy the generated `/kiosk` URL. The provider's
-read-only **Kiosk URL** setting also contains the base player URL.
+read-only **Kiosk URL** setting also contains the base player URL. The builder
+uses the browser's address, including its protocol and port, when accessed
+through a reverse proxy.
 
 | Parameter | Default | Effect |
 |-----------|---------|--------|

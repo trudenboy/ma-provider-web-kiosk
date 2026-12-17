@@ -298,10 +298,9 @@ test('a rejected fullscreen request leaves playback controls usable', async () =
 test('the URL builder enables the optional fullscreen button without changing default Sendspin', async () => {
     const builder = await readFile(new URL('../../../provider/static/web/url-builder.js', import.meta.url), 'utf8');
     const nodes = new Map(['url', 'copy', 'open', 'display', 'controls', 'party', 'viz', 'lyrics', 'queue', 'show_player_id', 'remote', 'lite', 'wake_lock', 'fullscreen', 'lock', 'profile', 'display_player', 'token', 'device_id', 'sendspin_url'].map(id => [id, {value:'', checked:false, dataset:{}, select(){}}]));
-    nodes.get('url').dataset.base = 'http://192.168.10.10:8098';
     const events = new Map();
     runInContext(builder, createContext({
-        URL, navigator:{}, window:{open(){}},
+        URL, navigator:{}, window:{location: new URL('http://192.168.10.10:8098/'), open(){}},
         document:{getElementById:id => nodes.get(id), querySelector:() => ({value:'sendspin'}), addEventListener:(name, cb) => events.set(name, cb)},
     }));
     assert.equal(nodes.get('url').value, 'http://192.168.10.10:8098/kiosk');
@@ -725,11 +724,10 @@ test('idle project artwork supplies the same background image as the album artwo
 test('URL builder emits a clean kiosk URL and only selected additions', async () => {
     const builder = await readFile(new URL('../../../provider/static/web/url-builder.js', import.meta.url), 'utf8');
     const nodes = new Map(['url', 'copy', 'open', 'controls', 'party', 'viz', 'lyrics', 'queue', 'show_player_id', 'remote', 'lite', 'wake_lock', 'ma_url', 'token', 'device_id', 'sendspin_url'].map(id => [id, { value: '', checked: false, dataset: {}, select() {} }]));
-    nodes.get('url').dataset.base = 'http://192.168.10.10:8098';
     let mode = 'sendspin';
     const events = new Map();
     runInContext(builder, createContext({
-        URL, navigator: {}, window: { open() {} },
+        URL, navigator: {}, window: { location: new URL('http://192.168.10.10:8098/'), open() {} },
         document: {
             getElementById: id => nodes.get(id),
             querySelector: () => ({ value: mode }),
@@ -746,6 +744,27 @@ test('URL builder emits a clean kiosk URL and only selected additions', async ()
     assert.equal(url.searchParams.get('show_player_id'), '1');
     assert.equal(url.searchParams.get('party'), '1');
     assert.equal(url.searchParams.has('controls'), false);
+});
+
+test('URL builder uses the browser origin for kiosk and display links', async () => {
+    const builder = await readFile(new URL('../../../provider/static/web/url-builder.js', import.meta.url), 'utf8');
+    for (const origin of ['https://kiosk.example.com', 'https://kiosk.example.com:8443', 'http://[::1]:8098']) {
+        const nodes = new Map(['url', 'copy', 'open', 'display', 'display_player', 'token', 'device_id', 'sendspin_url'].map(id => [id, { value: '', checked: false, dataset: {}, select() {} }]));
+        nodes.get('url').dataset.base = 'http://internal-host:8098';
+        const events = new Map();
+        runInContext(builder, createContext({
+            URL, navigator: {}, window: { location: new URL(origin), open() {} },
+            document: {
+                getElementById: id => nodes.get(id),
+                querySelector: () => ({ value: 'sendspin' }),
+                addEventListener: (name, callback) => events.set(name, callback),
+            },
+        }));
+        assert.equal(nodes.get('url').value, origin + '/kiosk');
+        nodes.get('display').checked = true;
+        events.get('change')();
+        assert.equal(nodes.get('url').value, origin + '/view?display=1&party=1');
+    }
 });
 
 test('player ID is visible only when explicitly enabled', async () => {
@@ -785,10 +804,9 @@ test('fragment token is stored and removed from the visible player URL', async (
 test('builder puts credentials in the fragment instead of the request query', async () => {
     const builder = await readFile(new URL('../../../provider/static/web/url-builder.js', import.meta.url), 'utf8');
     const nodes = new Map(['url', 'copy', 'open', 'controls', 'party', 'viz', 'lyrics', 'queue', 'show_player_id', 'remote', 'lite', 'wake_lock', 'ma_url', 'token', 'device_id', 'sendspin_url'].map(id => [id, { value: '', checked: false, dataset: {}, select() {} }]));
-    nodes.get('url').dataset.base = 'http://192.0.2.10:8098';
     nodes.get('token').value = 'secret & token';
     runInContext(builder, createContext({
-        URL, URLSearchParams, navigator: {}, window: { open() {} },
+        URL, URLSearchParams, navigator: {}, window: { location: new URL('http://192.0.2.10:8098/'), open() {} },
         document: {
             getElementById: id => nodes.get(id),
             querySelector: () => ({ value: 'sendspin' }),
@@ -1030,9 +1048,8 @@ test('optional group label follows membership and uses plain text', async () => 
 test('builder and Sendspin navigation retain optional group display', async () => {
     const builder = await readFile(new URL('../../../provider/static/web/url-builder.js', import.meta.url), 'utf8');
     const nodes = new Map(['url','copy','open','controls','party','viz','lyrics','queue','show_player_id','show_group','remote','lite','wake_lock','fullscreen','token','device_id','sendspin_url'].map(id => [id,{value:'',checked:false,dataset:{},select(){}}]));
-    nodes.get('url').dataset.base = 'http://192.168.10.10:8098';
     const events = new Map();
-    runInContext(builder, createContext({URL,navigator:{},window:{open(){}},document:{getElementById:id=>nodes.get(id),querySelector:()=>({value:'sendspin'}),addEventListener:(name,cb)=>events.set(name,cb)}}));
+    runInContext(builder, createContext({URL,navigator:{},window:{location:new URL('http://192.168.10.10:8098/'),open(){}},document:{getElementById:id=>nodes.get(id),querySelector:()=>({value:'sendspin'}),addEventListener:(name,cb)=>events.set(name,cb)}}));
     nodes.get('show_group').checked = true;
     events.get('change')();
     assert.equal(new URL(nodes.get('url').value).searchParams.get('show_group'), '1');
